@@ -95,7 +95,7 @@
         <div class="kafka-kpi-card">
           <div class="kafka-kpi-head">
             <span class="kafka-kpi-label">Lag del grupo seleccionado</span>
-            <span class="kafka-kpi-icon" [class.green]="hasRealTotalLag() && groupDetail()!.totalLag === 0" [class.amber]="hasRealTotalLag() && groupDetail()!.totalLag > 0" [class.neutral]="!hasRealTotalLag()" aria-hidden="true">
+            <span class="kafka-kpi-icon" [class.green]="hasRealTotalLag() && groupDetail()!.totalLag === 0" [class.amber]="hasRealTotalLag() && groupDetail()!.totalLag! > 0" [class.neutral]="!hasRealTotalLag()" aria-hidden="true">
               <svg lucideGauge strokeWidth="1.9" />
             </span>
           </div>
@@ -105,7 +105,7 @@
               <span
                 class="kafka-kpi-pill"
                 [class.green]="groupDetail()!.totalLag === 0"
-                [class.amber]="groupDetail()!.totalLag > 0"
+                [class.amber]="groupDetail()!.totalLag! > 0"
               >
                 {{ groupDetail()!.totalLag === 0 ? 'Al día' : 'En cola' }}
               </span>

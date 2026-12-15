@@ -1,0 +1,26 @@
+name: eventomax-frontend-prod
+
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: eventomax/frontend:latest
+    container_name: eventomax-frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-4200}:80"
+    networks:
+      - eventomax-net
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:80/index.html || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  eventomax-net:
+    name: eventomax-net
+    external: true
