@@ -1,3 +1,4 @@
+
 name: Frontend CI
 
 on:
@@ -33,3 +34,33 @@ jobs:
 
       - name: Build Angular production distribution
         run: npm run build
+
+      - name: Validate Docker Compose configurations
+        run: |
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.prod.yml config -q
+
+      - name: Build frontend Docker image
+        run: docker build -t eventomax-frontend:ci .
+
+      - name: Verify frontend container and SPA routing
+        run: |
+          docker run -d \
+            --name eventomax-frontend-ci \
+            -p 127.0.0.1:18080:80 \
+            eventomax-frontend:ci
+
+          trap 'docker rm -f eventomax-frontend-ci' EXIT
+
+          curl --fail --silent --show-error \
+            --retry 15 --retry-connrefused --retry-delay 2 \
+            http://127.0.0.1:18080/index.html \
+            -o /tmp/eventomax-index.html
+
+          curl --fail --silent --show-error \
+            http://127.0.0.1:18080/reports \
+            -o /tmp/eventomax-spa.html
+
+          cmp /tmp/eventomax-index.html /tmp/eventomax-spa.html
+
+          echo "PASS: Frontend container and Angular SPA routing"
