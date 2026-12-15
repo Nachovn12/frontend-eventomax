@@ -33,11 +33,19 @@
 
     @if (errorCode() !== null) {
       <div class="kafka-feedback" role="alert">
-        <div>No se pudo consultar <code>/api/kafka-admin</code> (HTTP {{ errorCode() }}).</div>
+        <div>{{ describeHttpError(errorCode()!) }}</div>
         @if (errorCode() === 401) {
           <p class="kafka-feedback-hint">
-            El servicio <code>kafka-admin</code> en AWS rechazó la validación JWT (401). Verifica que
-            <code>ENTRA_AUDIENCE</code> y <code>ENTRA_ISSUER_URI</code> de <code>eventomax-kafka-admin</code> en EC2 coincidan con el BFF.
+            Verifica que tu sesión de Microsoft Entra ID esté vigente y que <code>ENTRA_AUDIENCE</code> y
+            <code>ENTRA_ISSUER_URI</code> coincidan entre el BFF y <code>kafka-admin</code>.
+          </p>
+        } @else if (errorCode() === 403) {
+          <p class="kafka-feedback-hint">
+            Inicia sesión con una cuenta con rol <code>Admin</code> autorizado para la supervisión Kafka.
+          </p>
+        } @else if (errorCode() === 0) {
+          <p class="kafka-feedback-hint">
+            Comprueba el estado de salud del BFF y del microservicio <code>kafka-admin</code> e intenta refrescar.
           </p>
         }
       </div>
@@ -62,13 +70,16 @@
             <span class="kafka-kpi-icon green" aria-hidden="true"><svg lucideShieldCheck strokeWidth="1.9" /></span>
           </div>
           <div class="kafka-kpi-main">
-            @if (topicDetail(); as td) {
+            @if (topicDetailError() !== null) {
+              <strong class="val-unavailable">Error de telemetría</strong>
+              <span class="kafka-kpi-pill red">{{ formatShortErrorBadge(topicDetailError()!) }}</span>
+            } @else if (topicDetail(); as td) {
               <strong class="font-mono-num">RF {{ td.replicationFactor }}</strong>
               @if (td.configs['min.insync.replicas']) {
                 <span class="kafka-kpi-pill green font-mono-num">ISR mín. {{ td.configs['min.insync.replicas'] }}</span>
               }
             } @else {
-              <strong class="val-unavailable">No disponible</strong>
+              <strong class="val-unavailable">Sin lectura</strong>
             }
           </div>
           <small>Configuración del tópico seleccionado</small>
@@ -92,29 +103,44 @@
           <small>Grupos registrados en el clúster</small>
         </div>
 
+        @let lagSum = groupLagSummary();
         <div class="kafka-kpi-card">
           <div class="kafka-kpi-head">
-            <span class="kafka-kpi-label">Lag del grupo seleccionado</span>
-            <span class="kafka-kpi-icon" [class.green]="hasRealTotalLag() && groupDetail()!.totalLag === 0" [class.amber]="hasRealTotalLag() && groupDetail()!.totalLag! > 0" [class.neutral]="!hasRealTotalLag()" aria-hidden="true">
+            <span class="kafka-kpi-label">{{ lagSum.kpiTitle }}</span>
+            <span
+              class="kafka-kpi-icon"
+              [class.green]="lagSum.tone === 'green'"
+              [class.amber]="lagSum.tone === 'amber'"
+              [class.red]="lagSum.tone === 'red'"
+              [class.neutral]="lagSum.tone === 'neutral'"
+              aria-hidden="true"
+            >
               <svg lucideGauge strokeWidth="1.9" />
             </span>
           </div>
           <div class="kafka-kpi-main">
-            @if (hasRealTotalLag()) {
-              <strong class="font-mono-num">{{ groupDetail()!.totalLag }}</strong>
-              <span
-                class="kafka-kpi-pill"
-                [class.green]="groupDetail()!.totalLag === 0"
-                [class.amber]="groupDetail()!.totalLag! > 0"
-              >
-                {{ groupDetail()!.totalLag === 0 ? 'Al día' : 'En cola' }}
-              </span>
-            } @else {
-              <strong class="val-unavailable">No disponible</strong>
-              <span class="kafka-kpi-pill">Sin lectura</span>
-            }
+            <strong
+              [class.font-mono-num]="lagSum.isNumericKpi"
+              [class.val-unavailable]="!lagSum.isNumericKpi"
+              [class.val-error]="lagSum.tone === 'red'"
+            >
+              {{ lagSum.kpiValue }}
+            </strong>
+            <span
+              class="kafka-kpi-pill"
+              [class.green]="lagSum.tone === 'green'"
+              [class.amber]="lagSum.tone === 'amber'"
+              [class.red]="lagSum.tone === 'red'"
+            >
+              {{ lagSum.pillText }}
+            </span>
           </div>
-          <small>Grupo: <code class="inline-code-xs">{{ selectedGroupId() || '—' }}</code></small>
+          <small>
+            Grupo: <code class="inline-code-xs">{{ selectedGroupId() || '—' }}</code>
+            @if (lagSum.breakdownText) {
+              <span class="kpi-breakdown-line">{{ lagSum.breakdownText }}</span>
+            }
+          </small>
         </div>
       </div>
 
@@ -146,7 +172,11 @@
             />
           </div>
 
-          @if (topicDetail(); as detail) {
+          @if (topicDetailError() !== null) {
+            <div class="kafka-feedback" role="alert">
+              {{ describeHttpError(topicDetailError()!) }}
+            </div>
+          } @else if (topicDetail(); as detail) {
             <div class="kafka-detail-box">
               <div class="detail-kv-row">
                 <div class="kv-metric-card">
@@ -256,7 +286,11 @@
             />
           </div>
 
-          @if (groupDetail(); as gDetail) {
+          @if (groupDetailError() !== null) {
+            <div class="kafka-feedback" role="alert">
+              <div>{{ describeHttpError(groupDetailError()!) }}</div>
+            </div>
+          } @else if (groupDetail(); as gDetail) {
             <div class="kafka-detail-box">
               <div class="detail-kv-row">
                 <div class="kv-metric-card">
@@ -279,10 +313,16 @@
                   <strong class="kv-val font-mono-num">{{ (gDetail.members || []).length }}</strong>
                 </div>
                 <div class="kv-metric-card highlight-lag">
-                  <span class="kv-label">Lag total: </span>
-                  <strong class="kv-val lag-total font-mono-num">{{ hasRealTotalLag() ? gDetail.totalLag : 'No disponible' }}</strong>
+                  <span class="kv-label">{{ lagSum.summaryCardLabel }}: </span>
+                  <strong class="kv-val lag-total font-mono-num">{{ lagSum.summaryCardValue }}</strong>
                 </div>
               </div>
+
+              @if (lagSum.warningText) {
+                <div class="kafka-telemetry-warning" role="status">
+                  {{ lagSum.warningText }}
+                </div>
+              }
 
               @if (effectivePartitionOffsets().length > 0) {
                 <div class="kafka-table-wrap" role="region" aria-label="Tabla de offsets y lag" tabindex="0">
@@ -294,6 +334,7 @@
                         <th scope="col" class="th-right">Offset actual</th>
                         <th scope="col" class="th-right">End offset</th>
                         <th scope="col" class="th-right">Lag</th>
+                        <th scope="col" class="th-right">Estado</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -301,26 +342,45 @@
                         <tr>
                           <td><code class="topic-cell-code">{{ po.topic }}</code></td>
                           <td><span class="part-badge font-mono-num">#{{ po.partition }}</span></td>
+                          <td class="td-right font-mono-num">{{ po.offsetLabel }}</td>
+                          <td class="td-right font-mono-num">{{ po.endOffsetLabel }}</td>
                           <td class="td-right font-mono-num">
-                            {{ po.currentOffset !== null ? po.currentOffset : 'Sin offset' }}
-                          </td>
-                          <td class="td-right font-mono-num">
-                            {{ po.endOffset !== null ? po.endOffset : '—' }}
-                          </td>
-                          <td class="td-right">
                             @if (po.lag !== null) {
-                              <span class="lag-pill font-mono-num" [class.has-lag]="po.lag > 0" [class.zero-lag]="po.lag === 0">
-                                {{ po.lag }}
+                              <span
+                                class="lag-pill font-mono-num"
+                                [class.has-lag]="po.lag > 0"
+                                [class.zero-lag]="po.lag === 0"
+                              >
+                                {{ po.lagLabel }}
                               </span>
                             } @else {
-                              <span class="lag-pill unknown-lag">No disponible</span>
+                              <span class="lag-muted-val">{{ po.lagLabel }}</span>
                             }
+                          </td>
+                          <td class="td-right">
+                            <span
+                              class="lag-status-pill"
+                              [class.status-ok]="po.statusKind === 'up-to-date'"
+                              [class.status-pending]="po.statusKind === 'pending'"
+                              [class.status-idle]="po.statusKind === 'idle'"
+                              [class.status-uncommitted]="po.statusKind === 'uncommitted'"
+                              [class.status-missing]="po.statusKind === 'telemetry-missing'"
+                            >
+                              {{ po.statusLabel }}
+                            </span>
                           </td>
                         </tr>
                       }
                     </tbody>
                   </table>
                 </div>
+
+                @if (showUncommittedNote()) {
+                  <p class="kafka-telemetry-note">
+                    Las particiones sin eventos recibidos aún no registran offsets comprometidos en
+                    <code>__consumer_offsets</code>; esto corresponde a particiones sin actividad, no a un fallo del bróker.
+                  </p>
+                }
               } @else {
                 <p class="kafka-empty-offsets">Sin particiones asignadas ni offsets comprometidos para este grupo.</p>
               }

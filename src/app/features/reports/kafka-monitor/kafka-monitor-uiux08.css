@@ -181,6 +181,7 @@
 .kafka-monitor-panel .kafka-kpi-icon.blue { background: var(--km-acc-bg); color: var(--km-acc); }
 .kafka-monitor-panel .kafka-kpi-icon.green { background: var(--km-pos-bg); color: var(--km-pos); }
 .kafka-monitor-panel .kafka-kpi-icon.amber { background: var(--km-warn-bg); color: var(--km-warn); }
+.kafka-monitor-panel .kafka-kpi-icon.red { background: var(--km-neg-bg); color: var(--km-neg); }
 .kafka-monitor-panel .kafka-kpi-icon.neutral { background: var(--km-hover); color: var(--km-muted); }
 
 .kafka-monitor-panel .kafka-kpi-main strong {
@@ -194,6 +195,10 @@
   color: var(--km-muted);
 }
 
+.kafka-monitor-panel .kafka-kpi-main strong.val-error {
+  color: var(--km-neg);
+}
+
 .kafka-monitor-panel .kafka-kpi-pill {
   background: var(--km-hover);
   color: var(--km-muted);
@@ -202,6 +207,14 @@
 .kafka-monitor-panel .kafka-kpi-pill.blue { background: var(--km-acc-bg); color: var(--km-acc); }
 .kafka-monitor-panel .kafka-kpi-pill.green { background: var(--km-pos-bg); color: var(--km-pos); }
 .kafka-monitor-panel .kafka-kpi-pill.amber { background: var(--km-warn-bg); color: var(--km-warn); }
+.kafka-monitor-panel .kafka-kpi-pill.red { background: var(--km-neg-bg); color: var(--km-neg); }
+
+.kafka-monitor-panel .kpi-breakdown-line {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--km-muted);
+}
 
 .kafka-monitor-panel .kafka-kpi-card small {
   color: var(--km-muted);
@@ -441,6 +454,81 @@
   color: var(--km-muted);
   border: 1px solid var(--km-bdr);
   font-weight: 500;
+}
+
+.kafka-monitor-panel .lag-muted-val {
+  color: var(--km-muted);
+  font-size: 12px;
+}
+
+.kafka-monitor-panel .lag-status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.kafka-monitor-panel .lag-status-pill.status-ok {
+  background: var(--km-pos-bg);
+  color: var(--km-pos);
+  border: 1px solid var(--km-pos-bdr);
+}
+
+.kafka-monitor-panel .lag-status-pill.status-pending {
+  background: var(--km-warn-bg);
+  color: var(--km-warn);
+  border: 1px solid var(--km-warn-bdr);
+}
+
+.kafka-monitor-panel .lag-status-pill.status-idle {
+  background: var(--km-hover);
+  color: var(--km-muted);
+  border: 1px solid var(--km-bdr);
+  font-weight: 500;
+}
+
+.kafka-monitor-panel .lag-status-pill.status-uncommitted {
+  background: var(--km-warn-bg);
+  color: var(--km-warn);
+  border: 1px solid var(--km-warn-bdr);
+}
+
+.kafka-monitor-panel .lag-status-pill.status-missing {
+  background: var(--km-neg-bg);
+  color: var(--km-neg);
+  border: 1px solid var(--km-neg-bdr);
+}
+
+.kafka-monitor-panel .kafka-telemetry-warning {
+  margin: 0 0 10px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--km-warn-bg);
+  border: 1px solid var(--km-warn-bdr);
+  color: var(--km-warn);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.kafka-monitor-panel .kafka-telemetry-note {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--km-muted);
+}
+
+.kafka-monitor-panel .kafka-telemetry-note code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  background: var(--km-hover);
+  color: var(--km-sub);
+  border: 1px solid var(--km-bdr);
+  padding: 0 4px;
+  border-radius: 4px;
 }
 
 .kafka-monitor-panel .kafka-card-footer {
