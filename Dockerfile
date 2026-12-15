@@ -6,8 +6,10 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
+ARG ANGULAR_CONFIGURATION=production
+
 COPY . .
-RUN npm run build
+RUN npm run build -- --configuration=${ANGULAR_CONFIGURATION}
 
 FROM nginx:1.27-alpine AS runtime
 COPY nginx.conf /etc/nginx/conf.d/default.conf

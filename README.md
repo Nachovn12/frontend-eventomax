@@ -1,192 +1,125 @@
-<a href="https://7dewsdyt7i.execute-api.us-east-1.amazonaws.com/index.html">
+<a href="http://localhost:8888/index.html">
   <img src="public/branding/eventomax/logos/eventomax-readme-banner.svg" alt="EventoMax — Portal de Operaciones" width="100%" />
 </a>
 
-> **Caso de Estudio 8:** Plataforma B2B de Producción y Montaje de Eventos &nbsp;|&nbsp; **Asignatura:** Desarrollo Cloud Native (`DSY1107`) &nbsp;|&nbsp; **Equipo:** Ignacio Valeria, Benjamín Flores, Benjamín Espinoza
+> **Caso de Estudio 8 · DSY1107 — Desarrollo Cloud Native I · EFT**
+>
+> **Equipo:** Ignacio Valeria, Benjamín Flores y Benjamín Espinoza.
 
-## Contexto del Proyecto
+EventoMax es una plataforma B2B de producción y montaje de eventos. Centraliza las producciones, las reservas de equipamiento, los servicios contratados, la documentación operativa, la reportería y la auditoría.
 
-**EventoMax** centraliza la operación diaria de productoras de eventos masivos y empresas de montaje técnico sobre una arquitectura distribuida en **AWS (`us-east-1`)**.
+## Despliegue local — Quick Start
 
-El portal coordina el ciclo completo de cada producción (`SOLICITADO → CONFIRMADO → EN_MONTAJE → EN_EJECUCION → CERRADO`) junto con las reservas de equipamiento y servicios alojadas en **Amazon RDS PostgreSQL**.
+**Docker Desktop + Docker Compose OCI · versión `1.0.0`**
 
-Los procesos pesados y documentos operativos (órdenes de cuadrilla **Crew Ticket** y **Actas de Cierre en PDF**) se procesan de forma asíncrona mediante **RabbitMQ**, mientras que los cambios de estado viajan por **Apache Kafka** (`productions.events`) para alimentar el tablero de KPIs y el registro histórico de auditoría. Todo el tráfico hacia los microservicios pasa por `ms-eventomax-bff`, que valida los tokens JWT emitidos por **Microsoft Entra ID** y verifica la propiedad de los recursos antes de entregar archivos o datos sensibles.
+> Distribución publicada y verificada en Docker Hub público (`nachovn114`, versión `1.0.0`, 13 imágenes + artefacto OCI `eventomax-eft:1.0.0` con digests fijados y descarga anónima comprobada).
 
-## Novedades del Examen Final Transversal (EFT)
+**Requisitos:**
 
-- **EFT-07 / Frontend contenerizado:** Dockerfile multi-stage Node 22 → Nginx 1.27, Compose local y productivo, healthcheck HTTP y fallback SPA. La red externa eventomax-net es local a la EC2.
-- **Monitor Kafka:** lag y offsets desconocidos se representan como null y «No disponible» / «Sin offset», sin confundirlos con lag real igual a cero. El monitor no ofrece un botón de reset; la operación administrativa se realiza mediante la API autorizada.
-- **Identidad y acceso:** se conserva MSAL, Authorization Code + PKCE, guards e interceptor JWT. El portal previsto para EFT usa API Gateway HTTPS y Edge Proxy; S3 queda como respaldo. Validar redirect URI, claims y rutas reales en AWS.
+- Docker Desktop en ejecución, con contenedores Linux AMD64 y una versión de Compose compatible con `oci://` (entorno de referencia: Compose 5.6.0).
+- Se recomiendan 16 GB de RAM física y 8 GiB asignados a Docker, espacio disponible para las imágenes y puertos locales 8888 y 8890 libres.
+- Internet para descargar las imágenes e iniciar sesión con Microsoft Entra ID; Microsoft Graph y Brevo requieren conectividad cuando están habilitados.
+- Archivo `.env.demo` entregado por un canal privado autorizado. Guardarlo en `$HOME\Downloads\.env.demo`.
 
-## Accesos previstos (Demo AWS)
+No se requiere instalar Java, Maven, Node.js, Angular CLI ni Git. La distribución pública prevista no requiere iniciar sesión en Docker Hub.
 
-El portal objetivo del EFT se sirve mediante **AWS API Gateway HTTPS → Edge Proxy → Angular/Nginx en EC2**. Las APIs requieren JWT; las consolas administrativas requieren autenticación propia y acceso restringido. S3 se conserva como respaldo. Los enlaces corresponden a la configuración prevista y deben verificarse durante el despliegue.
+**1. Iniciar EventoMax desde PowerShell:**
 
-| Interfaz | Enlace HTTPS | Usuario | Contraseña / Método |
-| :--- | :--- | :--- | :--- |
-| **Portal Web EventoMax** | [Abrir Portal Web](https://7dewsdyt7i.execute-api.us-east-1.amazonaws.com/index.html) | Cuenta Microsoft Entra ID | Login federado OAuth 2.0 (PKCE) |
-| **Swagger UI (API BFF)** | [Abrir Swagger UI](https://7dewsdyt7i.execute-api.us-east-1.amazonaws.com/swagger-ui/index.html) · [JSON](https://7dewsdyt7i.execute-api.us-east-1.amazonaws.com/v3/api-docs) | Lectura pública | Para probar `/api/**`: botón **Authorize** con `Bearer <JWT>` |
-| **Apache Kafka UI** | [Abrir Kafka UI](https://7dewsdyt7i.execute-api.us-east-1.amazonaws.com/kafka-ui/) | LOGIN_FORM | Acceso autorizado por red privada o túnel |
-| **RabbitMQ Management** | [Abrir RabbitMQ UI](https://7dewsdyt7i.execute-api.us-east-1.amazonaws.com/rabbitmq/) | Cuenta autorizada | Credenciales por canal seguro |
+```powershell
+docker compose --env-file "$HOME\Downloads\.env.demo" -p eventomax-eft -f oci://docker.io/nachovn114/eventomax-eft:1.0.0 up -d --wait --no-build
+```
 
-*Nota de operación: la infraestructura backend y de mensajería se ejecuta en **AWS Academy Learner Lab**. Antes de iniciar la demostración, verificar que el laboratorio y las instancias `ec2-eventomax-apps`, `ec2-eventomax-kafka` y `ec2-eventomax-mq` estén encendidas (`running`).*
+**2.** Revisar y aprobar el aviso de confianza de Compose fuera de la pantalla compartida. No desactivar sus comprobaciones ni mostrar secretos.
 
-## Roles y Control de Acceso (RBAC)
+**3.** Abrir el portal e iniciar sesión con la cuenta Microsoft Entra ID autorizada. La inicialización crea datos sintéticos y volúmenes independientes; no restaura datos históricos privados.
 
-La autorización se aplica tanto en las rutas del frontend ([`src/app/app.routes.ts`](src/app/app.routes.ts)) como en cada endpoint del BFF a partir del claim `roles` del token de Microsoft Entra ID.
+## Accesos locales
 
-| Rol | Función en la Operación | Vistas Habilitadas | Alcance Principal |
-| :--- | :--- | :--- | :--- |
-| **`Admin`** | Administración general y gobierno técnico de la plataforma | `/dashboard`, `/productions`, `/catalog`, `/reports`, `/audit` | Gestión global de producciones, CRUD completo de catálogo, reportería ejecutiva, auditoría y administración de colas (`/api/rabbit-admin/**`) |
-| **`Productor`** | Dirección técnica y coordinación operativa del montaje | `/dashboard`, `/productions`, `/catalog` | Cambio de estado de producciones, republicación de comandos hacia RabbitMQ, emisión de Crew Tickets, descarga de Actas PDF y consulta de catálogo |
-| **`Organizador`** | Contraparte comercial responsable del evento | `/dashboard`, `/productions` | Creación de nuevas solicitudes de producción, actualización de contacto, seguimiento de reservas asociadas y descarga de Actas PDF |
-| **`Auditor`** | Revisión de cumplimiento y trazabilidad operativa | `/dashboard`, `/audit` | Lectura del tablero operativo y consulta del historial cronológico de eventos registrados vía Kafka |
+| Interfaz | Acceso directo | Autenticación |
+| :--- | :--- | :--- |
+| **Portal Web EventoMax** | [Abrir plataforma](http://localhost:8888/index.html) | Microsoft Entra ID |
+| **Swagger UI (BFF)** | [Abrir Swagger](http://localhost:8888/swagger-ui/index.html) · [OpenAPI JSON](http://localhost:8888/v3/api-docs) | JWT para las APIs protegidas |
+| **Apache Kafka UI** | [Abrir Kafka UI](http://localhost:8888/kafka-ui/) | Credenciales locales autorizadas |
+| **RabbitMQ Management** | [Abrir RabbitMQ](http://localhost:8888/rabbitmq/) | Credenciales locales autorizadas |
+| **Mailpit** | [Abrir Mailpit](http://localhost:8890/) | Bandeja local de ensayo SMTP |
 
-Las rutas `/portal` y `/login` son públicas. Si un usuario autenticado intenta acceder a un módulo fuera de su rol, la aplicación redirige a `/forbidden` y el BFF responde `403 Forbidden`.
-
-## Stack e Infraestructura
-
-<table>
-  <tr>
-    <td align="center" width="20%">
-      <img src="public/branding/tech/angular.svg" width="36" height="36" alt="Angular 22" /><br />
-      <strong>Angular 22</strong>
-    </td>
-    <td align="center" width="20%">
-      <img src="public/branding/tech/microsoft.svg" width="36" height="36" alt="Microsoft Entra ID" /><br />
-      <strong>Entra ID (MSAL)</strong>
-    </td>
-    <td align="center" width="20%">
-      <img src="public/branding/tech/spring-boot.svg" width="36" height="36" alt="Spring Boot" /><br />
-      <strong>Spring Boot BFF</strong>
-    </td>
-    <td align="center" width="20%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="public/branding/tech/apache-kafka-dark.svg" />
-        <img src="public/branding/tech/apache-kafka.svg" width="36" height="36" alt="Apache Kafka" />
-      </picture><br />
-      <strong>Apache Kafka 3.8</strong>
-    </td>
-    <td align="center" width="20%">
-      <img src="public/branding/tech/rabbitmq.svg" width="36" height="36" alt="RabbitMQ" /><br />
-      <strong>RabbitMQ Cluster</strong>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="20%">
-      <img src="public/branding/tech/postgresql.svg" width="36" height="36" alt="PostgreSQL" /><br />
-      <strong>PostgreSQL</strong>
-    </td>
-    <td align="center" width="20%">
-      <img src="public/branding/tech/docker.svg" width="36" height="36" alt="Docker" /><br />
-      <strong>Docker & Nginx</strong>
-    </td>
-    <td align="center" width="20%">
-      <img src="public/branding/tech/aws.svg" width="36" height="36" alt="AWS API Gateway" /><br />
-      <strong>API Gateway</strong>
-    </td>
-    <td align="center" width="20%">
-      <img src="public/branding/tech/aws-ec2.svg" width="36" height="36" alt="Amazon EC2" /><br />
-      <strong>Amazon EC2 (×3)</strong>
-    </td>
-    <td align="center" width="20%">
-      <img src="public/branding/tech/aws-s3.svg" width="36" height="36" alt="Amazon S3" /><br />
-      <strong>Amazon S3</strong>
-    </td>
-  </tr>
-</table>
-
-## Arquitectura en AWS
+## Arquitectura local
 
 ```mermaid
-flowchart TB
-    User["Navegador"]
-
-    S3["Amazon S3<br/>Respaldo de rollback"] -.->|"Solo contingencia"| User
-    User -.->|OAuth 2.0 PKCE| Entra["Microsoft Entra ID<br/>Tokens JWT y Roles"]
-    User -->|HTTPS · JWT para APIs| APIGW["AWS API Gateway<br/>7dewsdyt7i.us-east-1"]
-
-    subgraph VPC["AWS VPC (us-east-1)"]
-        direction TB
-
-        subgraph AppsEC2["ec2-eventomax-apps · 52.20.127.84"]
-            direction TB
-            Proxy["Nginx Edge Proxy (:8080)"]
-            Front["Angular SPA · Nginx (:80)"]
-            Proxy -->|"SPA y assets permitidos"| Front
-            BFF["ms-eventomax-bff (:8081)<br/>JWT · RBAC · Swagger UI"]
-            MS["Servicios de Dominio<br/>productions · catalog · notify · report · audit"]
-            ADM["Admin Brokers<br/>kafka-admin · rabbit-admin"]
-
-            Proxy -->|"/api/** · /swagger-ui/**"| BFF
-            BFF --> MS
-            BFF --> ADM
-        end
-
-        APIGW -->|HTTP :8080| Proxy
-
-        KafkaEC2["ec2-eventomax-kafka (172.31.20.204)<br/>3 Brokers Kafka · Kafka UI autenticada"]
-        MQEC2["ec2-eventomax-mq (172.31.25.8)<br/>RabbitMQ (2 nodos)"]
-        RDS[("Amazon RDS<br/>PostgreSQL")]
-
-        Proxy -->|"Consola autorizada /kafka-ui/"| KafkaEC2
-        Proxy -->|"Consola autorizada /rabbitmq/"| MQEC2
-        MS -->|Eventos| KafkaEC2
-        ADM -->|Tópicos| KafkaEC2
-        MS -->|Comandos AMQP| MQEC2
-        ADM -->|AmqpAdmin| MQEC2
-        MS -->|JDBC| RDS
+flowchart LR
+    U["Navegador"] <-->|"OAuth 2.0 + PKCE"| ID["Microsoft Entra ID"]
+    U --> P["Edge Proxy Nginx"]
+    subgraph Local["Docker Compose · local"]
+        P --> F["Angular SPA"]
+        P -->|"API + JWT"| B["BFF · RBAC"]
+        B --> M["Productions · Catalog · Notify · Report · Audit"]
+        B --> A["Kafka Admin · Rabbit Admin"]
+        M --> DB[("PostgreSQL")]
+        M --> K["Kafka · 3 brokers"]
+        M --> R["RabbitMQ · 2 nodos"]
+        A --> K & R
+        P --> C["Consolas Kafka UI y RabbitMQ"]
     end
+    M -.-> G["Microsoft Graph"]
+    M -.-> S["Brevo SMTP"]
 ```
 
-## Ejecución y verificación local
+**Stack:** Angular 22, Java 25 / Spring Boot, Microsoft Entra ID + MSAL, PostgreSQL, Apache Kafka (RF=3), RabbitMQ, Docker Compose y Nginx. Mailpit permite ensayar correos sin enviarlos externamente.
 
-```bash
-npm ci
-npm test -- --watch=false
-npm run build
-docker compose -f docker-compose.yml config -q
-docker compose -f docker-compose.prod.yml config -q
-docker compose -f docker-compose.yml up -d --build
-curl --fail http://localhost:4200/index.html
-```
+El Edge Proxy enruta la SPA, las APIs y las consolas en loopback. El BFF y los microservicios conservan la validación JWT y las reglas de autorización correspondientes. La aplicación se ejecuta localmente; la identidad y las integraciones externas habilitadas requieren Internet.
 
-El Compose productivo requiere la red externa `eventomax-net` en EC2; seguir el Runbook de Infra. El CI incluye espera activa de Nginx y comparación de `/reports` con `/index.html` para validar el fallback; no prueba el login Entra ID real.
+## Flujo de demostración
 
-## Vistas del Portal
+`SOLICITADO → CONFIRMADO → EN_MONTAJE → EN_EJECUCION → CERRADO`
 
-<table>
-  <tr>
-    <td width="50%">
-      <img src="public/branding/eventomax/demo/demo-real-1-dashboard.png" alt="Dashboard operativo" width="100%" />
-      <p align="center"><strong>Dashboard operativo</strong></p>
-    </td>
-    <td width="50%">
-      <img src="public/branding/eventomax/demo/demo-real-2-productions.png" alt="Gestión de producciones" width="100%" />
-      <p align="center"><strong>Gestión de producciones</strong></p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <img src="public/branding/eventomax/demo/demo-real-3-crewticket.png" alt="Ticket de cuadrilla y Acta PDF" width="100%" />
-      <p align="center"><strong>Ticket de cuadrilla y Acta PDF</strong></p>
-    </td>
-    <td width="50%">
-      <img src="public/branding/eventomax/demo/demo-real-4-audit.png" alt="Auditoría de eventos" width="100%" />
-      <p align="center"><strong>Auditoría de eventos (Kafka)</strong></p>
-    </td>
-  </tr>
-</table>
+1. Crear una producción y gestionar reservas de equipamiento y servicios.
+2. Confirmar el evento e iniciar el montaje. Consultar el Ticket de Cuadrilla desde el portal con el rol autorizado; no se adjunta al correo.
+3. Avanzar la ejecución y cerrar la producción. El cierre administrativo genera el Acta de Cierre PDF (con entrega al destinatario autorizado cuando el despacho esté habilitado) y no acredita devolución física del equipamiento; la compensación de reservas opera conforme a las reglas existentes de cancelación.
+4. Consultar las proyecciones de Report y Audit, el monitor Kafka y las colas RabbitMQ.
 
-## Evidencias de validación EFT
-
-| Evidencia | Resultado |
+| Rol | Alcance principal |
 | :--- | :--- |
-| Integración | [#59](https://github.com/Nachovn12/frontend-eventomax/pull/59) y [#60](https://github.com/Nachovn12/frontend-eventomax/pull/60) |
-| CI de referencia | [GitHub Actions 49474951903](https://github.com/Nachovn12/frontend-eventomax/actions/runs/49474951903) |
-| Commit de código validado | [`3b8065e`](https://github.com/Nachovn12/frontend-eventomax/commit/3b8065e889f0d15726ec52399e493f0ed0040374) |
-| Pruebas y build | 378/378 pruebas Vitest, 44/44 archivos, Angular Production Build, validación de ambos Compose, Docker Build y Smoke Test HTTP de Nginx y fallback SPA aprobados. |
+| **Admin** | Gestión general, catálogo, reportes, auditoría y administración autorizada de brokers. |
+| **Productor** | Gestión operativa, catálogo y documentación autorizada. |
+| **Organizador** | Solicitudes y seguimiento de producciones propias, contacto y Acta de Cierre. |
+| **Auditor** | Consulta del tablero y trazabilidad de eventos. |
 
-**Estado:** código integrado y probado en CI; despliegue definitivo, autenticación real y pruebas integradas en AWS pendientes de verificación. Las capturas y enlaces de la demo son referencias, no evidencia de la versión desplegada.
+Las notificaciones usan el contacto autorizado de la producción, no un correo global. El envío real mediante Brevo está restringido a los destinatarios autorizados. Las operaciones administrativas y los documentos respetan los permisos de cada usuario.
 
-[Runbook EFT de despliegue y rollback](https://github.com/Nachovn12/infra-eventomax/blob/7f8bb34ae5818439d9b4866bed1c334a799dd365/docs/RUNBOOK_COMPOSE_DESPLIEGUE.md) · [Infraestructura](https://github.com/Nachovn12/infra-eventomax)
+## Vistas del portal
+
+| Dashboard operativo | Gestión de producciones |
+| :---: | :---: |
+| <img src="public/branding/eventomax/demo/demo-real-1-dashboard.png" alt="Dashboard operativo" width="100%" /> | <img src="public/branding/eventomax/demo/demo-real-2-productions.png" alt="Gestión de producciones" width="100%" /> |
+| **Documentación operativa** | **Auditoría de eventos** |
+| <img src="public/branding/eventomax/demo/demo-real-3-crewticket.png" alt="Ticket de Cuadrilla" width="100%" /> | <img src="public/branding/eventomax/demo/demo-real-4-audit.png" alt="Auditoría de eventos" width="100%" /> |
+
+*Capturas de referencia del portal; no acreditan por sí solas la distribución OCI publicada.*
+
+## Operación y cierre
+
+Verificar el estado esperado: 21 servicios persistentes saludables y 3 inicializadores con código de salida 0.
+
+```powershell
+docker compose --env-file "$HOME\Downloads\.env.demo" -p eventomax-eft -f oci://docker.io/nachovn114/eventomax-eft:1.0.0 ps -a
+```
+
+Comprobar [healthz](http://localhost:8888/healthz). Para pausar en un PC personal sin perder datos, usar `stop` en lugar de `ps -a` en el comando anterior.
+
+En un PC compartido, al finalizar y con autorización para eliminar los datos de esa instalación, retirar exclusivamente el proyecto de demo:
+
+```powershell
+docker compose --env-file "$HOME\Downloads\.env.demo" -p eventomax-eft -f oci://docker.io/nachovn114/eventomax-eft:1.0.0 down -v
+```
+
+`down -v` elimina los volúmenes del proyecto. No ejecutarlo sobre una instalación que deba conservar datos. Retirar el archivo privado descargado y sus copias, y cerrar la sesión de Microsoft en el navegador. No publicar secretos ni compartir `.env.demo` fuera de los canales autorizados.
+
+## Validación y documentación
+
+- **Frontend:** CI histórico con 378 pruebas Vitest aprobadas y build de producción ([evidencia de referencia](https://github.com/Nachovn12/frontend-eventomax/actions/runs/49474951903)).
+- **Pruebas backend (`758` pruebas Maven exitosas):** `ms-eventomax-notify` (`311/311`: `204` unitarias + `107` integración, incluidas `DlqAuditRabbitIT` y `EmailRetryRabbitIT` con registro real `[DLQ_AUDIT_RECORDED]` en las 3 DLQ; cuatro suites no ejecutadas), `ms-eventomax-bff` (`298/298`), `kafka-admin` (`61/61`) y `rabbit-admin` (`88/88` ejecutadas / `7` omitidas).
+- **Flujo funcional y seguridad:** ciclo completo hasta `CERRADO` con generación y recepción real del Acta PDF en Gmail vía Brevo (SHA-256 coincidente), pruebas en vivo HTTP `401` (`13/13` endpoints sin JWT y con JWT adulterado), reset `eft-demo-*` en Kafka y recursos temporales `demo.*` en RabbitMQ con protección de recursos operacionales.
+- **Distribución pública OCI (`1.0.0`):** `14` repositorios públicos en `docker.io/nachovn114` (`24` referencias fijadas por digest `@sha256` descargables anónimamente, `0` secretos ni bind mounts) e instalación independiente validada (`21/21` servicios saludables, `3/3` inicializadores en `0`, `0` OOM; con `.env.demo`: OIDC Entra ID `HTTP 200`, rechazo `401` sin JWT, token Microsoft Graph `HTTP 200` y Brevo STARTTLS `250` sin envío de correos).
+- **Pendiente de validar en sesión en vivo:** pruebas RBAC con cuentas reales Entra ID de los distintos roles, ensayos interactivos en Swagger UI con JWT y confirmación de login interactivo en el equipo de destino.
+
+[Docker Hub (`nachovn114`)](https://hub.docker.com/repositories/nachovn114) · [Infraestructura y configuración de despliegue](https://github.com/Nachovn12/infra-eventomax) · [Notify](https://github.com/Nachovn12/ms-eventomax-notify)
