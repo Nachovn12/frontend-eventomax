@@ -1,4 +1,4 @@
-<a href="https://eventomax-production-portal-app.s3.us-east-1.amazonaws.com/index.html">
+<a href="https://7dewsdyt7i.execute-api.us-east-1.amazonaws.com/index.html">
   <img src="public/branding/eventomax/logos/eventomax-readme-banner.svg" alt="EventoMax — Portal de Operaciones" width="100%" />
 </a>
 
@@ -12,16 +12,22 @@ El portal coordina el ciclo completo de cada producción (`SOLICITADO → CONFIR
 
 Los procesos pesados y documentos operativos (órdenes de cuadrilla **Crew Ticket** y **Actas de Cierre en PDF**) se procesan de forma asíncrona mediante **RabbitMQ**, mientras que los cambios de estado viajan por **Apache Kafka** (`productions.events`) para alimentar el tablero de KPIs y el registro histórico de auditoría. Todo el tráfico hacia los microservicios pasa por `ms-eventomax-bff`, que valida los tokens JWT emitidos por **Microsoft Entra ID** y verifica la propiedad de los recursos antes de entregar archivos o datos sensibles.
 
-## Accesos Directos (Demo en Vivo)
+## Novedades del Examen Final Transversal (EFT)
 
-Todas las interfaces están expuestas bajo **HTTPS público** (Amazon S3 y AWS API Gateway hacia el Edge Reverse Proxy en EC2), por lo que funcionan desde cualquier computador institucional sin túneles ni configuración local.
+- **EFT-07 / Frontend contenerizado:** Dockerfile multi-stage Node 22 → Nginx 1.27, Compose local y productivo, healthcheck HTTP y fallback SPA. La red externa eventomax-net es local a la EC2.
+- **Monitor Kafka:** lag y offsets desconocidos se representan como null y «No disponible» / «Sin offset», sin confundirlos con lag real igual a cero. El monitor no ofrece un botón de reset; la operación administrativa se realiza mediante la API autorizada.
+- **Identidad y acceso:** se conserva MSAL, Authorization Code + PKCE, guards e interceptor JWT. El portal previsto para EFT usa API Gateway HTTPS y Edge Proxy; S3 queda como respaldo. Validar redirect URI, claims y rutas reales en AWS.
+
+## Accesos previstos (Demo AWS)
+
+El portal objetivo del EFT se sirve mediante **AWS API Gateway HTTPS → Edge Proxy → Angular/Nginx en EC2**. Las APIs requieren JWT; las consolas administrativas requieren autenticación propia y acceso restringido. S3 se conserva como respaldo. Los enlaces corresponden a la configuración prevista y deben verificarse durante el despliegue.
 
 | Interfaz | Enlace HTTPS | Usuario | Contraseña / Método |
 | :--- | :--- | :--- | :--- |
-| **Portal Web EventoMax** | [Abrir Portal Web](https://eventomax-production-portal-app.s3.us-east-1.amazonaws.com/index.html) | Cuenta Microsoft Entra ID | Login federado OAuth 2.0 (PKCE) |
+| **Portal Web EventoMax** | [Abrir Portal Web](https://7dewsdyt7i.execute-api.us-east-1.amazonaws.com/index.html) | Cuenta Microsoft Entra ID | Login federado OAuth 2.0 (PKCE) |
 | **Swagger UI (API BFF)** | [Abrir Swagger UI](https://7dewsdyt7i.execute-api.us-east-1.amazonaws.com/swagger-ui/index.html) · [JSON](https://7dewsdyt7i.execute-api.us-east-1.amazonaws.com/v3/api-docs) | Lectura pública | Para probar `/api/**`: botón **Authorize** con `Bearer <JWT>` |
-| **Apache Kafka UI** | [Abrir Kafka UI](https://7dewsdyt7i.execute-api.us-east-1.amazonaws.com/kafka-ui/) | Sin login | Acceso directo al clúster `eventomax-cluster` |
-| **RabbitMQ Management** | [Abrir RabbitMQ UI](https://7dewsdyt7i.execute-api.us-east-1.amazonaws.com/rabbitmq/) | `eventomax` | `eventomax` |
+| **Apache Kafka UI** | [Abrir Kafka UI](https://7dewsdyt7i.execute-api.us-east-1.amazonaws.com/kafka-ui/) | LOGIN_FORM | Acceso autorizado por red privada o túnel |
+| **RabbitMQ Management** | [Abrir RabbitMQ UI](https://7dewsdyt7i.execute-api.us-east-1.amazonaws.com/rabbitmq/) | Cuenta autorizada | Credenciales por canal seguro |
 
 *Nota de operación: la infraestructura backend y de mensajería se ejecuta en **AWS Academy Learner Lab**. Antes de iniciar la demostración, verificar que el laboratorio y las instancias `ec2-eventomax-apps`, `ec2-eventomax-kafka` y `ec2-eventomax-mq` estén encendidas (`running`).*
 
@@ -96,9 +102,9 @@ Las rutas `/portal` y `/login` son públicas. Si un usuario autenticado intenta 
 flowchart TB
     User["Navegador"]
 
-    User -->|HTTPS| S3["Amazon S3<br/>Portal Angular 22 SPA"]
+    S3["Amazon S3<br/>Respaldo de rollback"] -.->|"Solo contingencia"| User
     User -.->|OAuth 2.0 PKCE| Entra["Microsoft Entra ID<br/>Tokens JWT y Roles"]
-    User -->|HTTPS + Bearer JWT| APIGW["AWS API Gateway<br/>7dewsdyt7i.us-east-1"]
+    User -->|HTTPS · JWT para APIs| APIGW["AWS API Gateway<br/>7dewsdyt7i.us-east-1"]
 
     subgraph VPC["AWS VPC (us-east-1)"]
         direction TB
@@ -106,6 +112,8 @@ flowchart TB
         subgraph AppsEC2["ec2-eventomax-apps · 52.20.127.84"]
             direction TB
             Proxy["Nginx Edge Proxy (:8080)"]
+            Front["Angular SPA · Nginx (:80)"]
+            Proxy -->|"SPA y assets permitidos"| Front
             BFF["ms-eventomax-bff (:8081)<br/>JWT · RBAC · Swagger UI"]
             MS["Servicios de Dominio<br/>productions · catalog · notify · report · audit"]
             ADM["Admin Brokers<br/>kafka-admin · rabbit-admin"]
@@ -117,12 +125,12 @@ flowchart TB
 
         APIGW -->|HTTP :8080| Proxy
 
-        KafkaEC2["ec2-eventomax-kafka (172.31.20.204)<br/>3 Brokers Kafka · Kafka UI"]
-        MQEC2["ec2-eventomax-mq (172.31.25.8)<br/>RabbitMQ HA (2 nodos)"]
+        KafkaEC2["ec2-eventomax-kafka (172.31.20.204)<br/>3 Brokers Kafka · Kafka UI autenticada"]
+        MQEC2["ec2-eventomax-mq (172.31.25.8)<br/>RabbitMQ (2 nodos)"]
         RDS[("Amazon RDS<br/>PostgreSQL")]
 
-        Proxy -->|"/kafka-ui/**"| KafkaEC2
-        Proxy -->|"/rabbitmq/**"| MQEC2
+        Proxy -->|"Consola autorizada /kafka-ui/"| KafkaEC2
+        Proxy -->|"Consola autorizada /rabbitmq/"| MQEC2
         MS -->|Eventos| KafkaEC2
         ADM -->|Tópicos| KafkaEC2
         MS -->|Comandos AMQP| MQEC2
@@ -130,6 +138,20 @@ flowchart TB
         MS -->|JDBC| RDS
     end
 ```
+
+## Ejecución y verificación local
+
+```bash
+npm ci
+npm test -- --watch=false
+npm run build
+docker compose -f docker-compose.yml config -q
+docker compose -f docker-compose.prod.yml config -q
+docker compose -f docker-compose.yml up -d --build
+curl --fail http://localhost:4200/index.html
+```
+
+El Compose productivo requiere la red externa `eventomax-net` en EC2; seguir el Runbook de Infra. El CI incluye espera activa de Nginx y comparación de `/reports` con `/index.html` para validar el fallback; no prueba el login Entra ID real.
 
 ## Vistas del Portal
 
@@ -155,3 +177,16 @@ flowchart TB
     </td>
   </tr>
 </table>
+
+## Evidencias de validación EFT
+
+| Evidencia | Resultado |
+| :--- | :--- |
+| Integración | [#59](https://github.com/Nachovn12/frontend-eventomax/pull/59) y [#60](https://github.com/Nachovn12/frontend-eventomax/pull/60) |
+| CI de referencia | [GitHub Actions 49474951903](https://github.com/Nachovn12/frontend-eventomax/actions/runs/49474951903) |
+| Commit de código validado | [`3b8065e`](https://github.com/Nachovn12/frontend-eventomax/commit/3b8065e889f0d15726ec52399e493f0ed0040374) |
+| Pruebas y build | 378/378 pruebas Vitest, 44/44 archivos, Angular Production Build, validación de ambos Compose, Docker Build y Smoke Test HTTP de Nginx y fallback SPA aprobados. |
+
+**Estado:** código integrado y probado en CI; despliegue definitivo, autenticación real y pruebas integradas en AWS pendientes de verificación. Las capturas y enlaces de la demo son referencias, no evidencia de la versión desplegada.
+
+[Runbook EFT de despliegue y rollback](https://github.com/Nachovn12/infra-eventomax/blob/7f8bb34ae5818439d9b4866bed1c334a799dd365/docs/RUNBOOK_COMPOSE_DESPLIEGUE.md) · [Infraestructura](https://github.com/Nachovn12/infra-eventomax)
