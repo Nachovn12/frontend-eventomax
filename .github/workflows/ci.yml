@@ -1,3 +1,4 @@
+
 name: Frontend CI
 
 on:
@@ -33,3 +34,68 @@ jobs:
 
       - name: Build Angular production distribution
         run: npm run build
+
+      - name: Validate Docker Compose configurations
+        run: |
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.prod.yml config -q
+
+      - name: Build frontend Docker image
+        run: docker build -t eventomax-frontend:ci .
+
+      - name: Verify frontend container and SPA routing
+        shell: bash
+        run: |
+          cleanup() {
+            status=$?
+
+            if [ "$status" -ne 0 ]; then
+              echo "Frontend container diagnostics:"
+              docker ps -a --filter name=eventomax-frontend-ci
+              docker logs eventomax-frontend-ci || true
+            fi
+
+            docker rm -f eventomax-frontend-ci || true
+          }
+
+          trap cleanup EXIT
+
+          docker run -d \
+            --name eventomax-frontend-ci \
+            -p 127.0.0.1:18080:80 \
+            eventomax-frontend:ci
+
+          ready=false
+
+          for attempt in {1..30}; do
+            echo "Checking Nginx readiness: attempt $attempt/30"
+
+            if curl --fail --silent --show-error \
+              --connect-timeout 2 \
+              --max-time 3 \
+              http://127.0.0.1:18080/index.html \
+              -o /tmp/eventomax-index.html; then
+              ready=true
+              break
+            fi
+
+            sleep 2
+          done
+
+          if [ "$ready" != "true" ]; then
+            echo "ERROR: Frontend container did not become ready"
+            exit 1
+          fi
+
+          echo "PASS: Nginx is ready"
+
+          test -s /tmp/eventomax-index.html
+
+          curl --fail --silent --show-error \
+            --max-time 10 \
+            http://127.0.0.1:18080/reports \
+            -o /tmp/eventomax-spa.html
+
+          cmp /tmp/eventomax-index.html /tmp/eventomax-spa.html
+
+          echo "PASS: Frontend container and Angular SPA routing"
