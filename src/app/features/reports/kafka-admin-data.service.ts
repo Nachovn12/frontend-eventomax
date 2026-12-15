@@ -56,7 +56,7 @@ export class KafkaAdminDataService {
         partitionAssignor: '',
         coordinatorId: -1,
         members: [],
-        totalLag: 0,
+        totalLag: null,
         partitionOffsets: [],
       });
     }
@@ -66,8 +66,13 @@ export class KafkaAdminDataService {
       map((res) => ({
         ...res,
         members: res.members ?? [],
-        totalLag: res.totalLag ?? 0,
-        partitionOffsets: res.partitionOffsets ?? [],
+        totalLag: typeof res.totalLag === 'number' && Number.isFinite(res.totalLag) ? res.totalLag : null,
+        partitionOffsets: (res.partitionOffsets ?? []).map((po) => ({
+          ...po,
+          currentOffset: typeof po.currentOffset === 'number' && Number.isFinite(po.currentOffset) ? po.currentOffset : null,
+          endOffset: typeof po.endOffset === 'number' && Number.isFinite(po.endOffset) ? po.endOffset : null,
+          lag: typeof po.lag === 'number' && Number.isFinite(po.lag) ? po.lag : null,
+        })),
       }))
     );
   }

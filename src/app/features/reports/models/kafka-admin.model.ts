@@ -36,9 +36,9 @@ export interface KafkaMemberInfo {
 export interface KafkaPartitionOffset {
   readonly topic: string;
   readonly partition: number;
-  readonly currentOffset: number;
-  readonly endOffset: number;
-  readonly lag: number;
+  readonly currentOffset: number | null;
+  readonly endOffset: number | null;
+  readonly lag: number | null;
 }
 
 export interface KafkaConsumerGroupDetail {
@@ -47,6 +47,6 @@ export interface KafkaConsumerGroupDetail {
   readonly partitionAssignor: string;
   readonly coordinatorId: number;
   readonly members: readonly KafkaMemberInfo[];
-  readonly totalLag: number;
+  readonly totalLag: number | null;
   readonly partitionOffsets: readonly KafkaPartitionOffset[];
 }
