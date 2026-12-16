@@ -6,85 +6,104 @@
 >
 > **Equipo:** Ignacio Valeria, Benjamín Flores y Benjamín Espinoza.
 
-EventoMax es una plataforma B2B de producción y montaje de eventos. Centraliza las producciones, las reservas de equipamiento, los servicios contratados, la documentación operativa, la reportería y la auditoría.
+EventoMax es una plataforma B2B de producción y montaje de eventos. Centraliza las producciones, las reservas de equipamiento, los servicios contratados, la documentación operativa, la reportería en tiempo real y la auditoría distribuida.
 
-## Despliegue local — Quick Start
+---
 
-**Docker Desktop + Docker Compose OCI · versión `1.0.0`**
+## Despliegue local para la demostración — Quick Start (`1.0.1`)
 
-> Distribución publicada y verificada en Docker Hub público (`nachovn114`, versión `1.0.0`, 13 imágenes + artefacto OCI `eventomax-eft:1.0.0` con digests fijados y descarga anónima comprobada).
+**Docker Desktop + Paquete Portable (`EventoMax-Portable.zip`) · imágenes públicas Docker Hub (`nachovn114`) fijadas por digest `@sha256`**
 
-**Requisitos:**
+### Requisitos previos
 
-- Docker Desktop en ejecución, con contenedores Linux AMD64 y una versión de Compose compatible con `oci://` (entorno de referencia: Compose 5.6.0).
-- Se recomiendan 16 GB de RAM física y 8 GiB asignados a Docker, espacio disponible para las imágenes y puertos locales 8888 y 8890 libres.
-- Internet para descargar las imágenes e iniciar sesión con Microsoft Entra ID; Microsoft Graph y Brevo requieren conectividad cuando están habilitados.
-- Archivo `.env.demo` entregado por un canal privado autorizado. Guardarlo en `$HOME\Downloads\.env.demo`.
+- **Docker Desktop** en ejecución (contenedores Linux `amd64` / WSL 2).
+- **RAM asignada a Docker:** mínimo **8 GiB** (16 GB de RAM física recomendados) y 8–10 GB libres en disco.
+- **Puertos locales libres:** `8888` y `8890`.
+- **Conectividad saliente HTTPS/TLS:** Docker Hub (`443`, descarga anónima sin `docker login`), Microsoft Entra ID (`443`), Microsoft Graph (`443`) y Brevo SMTP (`587` STARTTLS).
+- **Paquete privado autorizado:** `EventoMax-Portable.zip` guardado en `$HOME\Downloads\EventoMax-Portable.zip` (entregado únicamente por canal privado del equipo; incluye `.env.demo` y los respaldos locales de PostgreSQL y Actas PDF).
 
-No se requiere instalar Java, Maven, Node.js, Angular CLI ni Git. La distribución pública prevista no requiere iniciar sesión en Docker Hub.
+No se requiere instalar Java, Maven, Node.js, Angular CLI ni Git, ni iniciar sesión en Docker Hub.
 
-**1. Iniciar EventoMax desde PowerShell:**
+### 1. Descomprimir y levantar toda la plataforma (PowerShell)
 
 ```powershell
-docker compose --env-file "$HOME\Downloads\.env.demo" -p eventomax-eft -f oci://docker.io/nachovn114/eventomax-eft:1.0.0 up -d --wait --no-build
+Expand-Archive -Path "$HOME\Downloads\EventoMax-Portable.zip" -DestinationPath "$HOME\Downloads" -Force
+cd "$HOME\Downloads\EventoMax-Portable"
+docker compose --env-file .env.demo up -d --wait --no-build
 ```
 
-**2.** Revisar y aprobar el aviso de confianza de Compose fuera de la pantalla compartida. No desactivar sus comprobaciones ni mostrar secretos.
+> *Nota:* si la carpeta **Descargas** de Windows está redirigida a otra unidad (por ejemplo `F:\...\Downloads`), reemplaza `$HOME\Downloads` por esa ruta o descomprime el `.zip` directamente en `C:\`.
+>
+> **Tiempo estimado:** ~4 a 5 minutos en un PC en frío (descarga anónima de `17` imágenes públicas + restauración automática); ~95 segundos con imágenes en caché.
 
-**3.** Abrir el portal e iniciar sesión con la cuenta Microsoft Entra ID autorizada. La inicialización crea datos sintéticos y volúmenes independientes; no restaura datos históricos privados.
+### 2. Verificar estado del clúster
 
-## Accesos locales
+```powershell
+docker compose --env-file .env.demo ps -a
+```
 
-| Interfaz | Acceso directo | Autenticación |
+Resultado esperado: **`21/21` servicios persistentes `healthy`** y **`4/4` jobs de inicialización** (`db-restore`, `notify-restore`, `kafka-init`, `rabbitmq-init`) en `Exited (0)`.
+
+---
+
+## Accesos locales (`127.0.0.1`)
+
+| Interfaz | Acceso directo | Autenticación / Modo |
 | :--- | :--- | :--- |
-| **Portal Web EventoMax** | [Abrir plataforma](http://localhost:8888/index.html) | Microsoft Entra ID |
-| **Swagger UI (BFF)** | [Abrir Swagger](http://localhost:8888/swagger-ui/index.html) · [OpenAPI JSON](http://localhost:8888/v3/api-docs) | JWT para las APIs protegidas |
-| **Apache Kafka UI** | [Abrir Kafka UI](http://localhost:8888/kafka-ui/) | Credenciales locales autorizadas |
-| **RabbitMQ Management** | [Abrir RabbitMQ](http://localhost:8888/rabbitmq/) | Credenciales locales autorizadas |
-| **Mailpit** | [Abrir Mailpit](http://localhost:8890/) | Bandeja local de ensayo SMTP |
+| **Portal Web EventoMax** | [Abrir plataforma](http://localhost:8888/index.html) | Microsoft Entra ID (OIDC + PKCE + MFA) |
+| **Swagger UI (BFF + Admin)** | [Abrir Swagger](http://localhost:8888/swagger-ui/index.html) · [OpenAPI JSON](http://localhost:8888/v3/api-docs) | Bearer JWT (`ROLE_Admin` + `access_as_user` en APIs Admin) |
+| **Apache Kafka UI** | [Abrir Kafka UI](http://localhost:8888/kafka-ui/) | Acceso directo sin login · modo **solo lectura** |
+| **RabbitMQ Management** | [Abrir RabbitMQ](http://localhost:8888/rabbitmq/) | Supervisión local: `eventomax` / `eventomax` (`monitoring`, sin consumo ni purga) |
+| **Mailpit (contingencia)** | [Abrir Mailpit](http://localhost:8890/) | Bandeja SMTP local (vacía mientras Brevo esté activo) |
+
+---
 
 ## Arquitectura local
 
 ```mermaid
 flowchart LR
-    U["Navegador"] <-->|"OAuth 2.0 + PKCE"| ID["Microsoft Entra ID"]
-    U --> P["Edge Proxy Nginx"]
-    subgraph Local["Docker Compose · local"]
-        P --> F["Angular SPA"]
-        P -->|"API + JWT"| B["BFF · RBAC"]
-        B --> M["Productions · Catalog · Notify · Report · Audit"]
-        B --> A["Kafka Admin · Rabbit Admin"]
-        M --> DB[("PostgreSQL")]
-        M --> K["Kafka · 3 brokers"]
-        M --> R["RabbitMQ · 2 nodos"]
+    U["Navegador · Angular + MSAL"] <-->|"OIDC + PKCE"| ID["Microsoft Entra ID"]
+    U -->|"HTTPS / Bearer JWT"| P["Edge Proxy Nginx (:8888)"]
+    subgraph Local["Docker Compose · 21 servicios persistentes + 4 init"]
+        P --> F["Frontend Angular SPA (1.0.1)"]
+        P -->|"/api · /swagger-ui"| B["BFF Spring Boot · JWT + RBAC"]
+        B --> M1["JWT: Productions · Report · Audit"]
+        B --> M2["Red interna: Catalog · Notify"]
+        B --> A["Admin JWT: Kafka Admin · Rabbit Admin"]
+        M1 & M2 --> DB[("PostgreSQL 16 · 5 esquemas")]
+        M1 -->|"Eventos (Outbox)"| K["Kafka · 3 brokers + 3 ZK (RF=3)"]
+        M1 & M2 -->|"Comandos + DLQ"| R["RabbitMQ · 2 nodos"]
         A --> K & R
-        P --> C["Consolas Kafka UI y RabbitMQ"]
+        P -->|"/kafka-ui · /rabbitmq"| C["Kafka UI · RabbitMQ Management"]
     end
-    M -.-> G["Microsoft Graph"]
-    M -.-> S["Brevo SMTP"]
+    M1 -.->|"HTTPS"| G["Microsoft Graph"]
+    M2 -.->|"STARTTLS 587"| S["Brevo SMTP"]
 ```
 
-**Stack:** Angular 22, Java 25 / Spring Boot, Microsoft Entra ID + MSAL, PostgreSQL, Apache Kafka (RF=3), RabbitMQ, Docker Compose y Nginx. Mailpit permite ensayar correos sin enviarlos externamente.
+**Stack:** Angular 22 (`1.0.1`), Java 25 / Spring Boot 4, Microsoft Entra ID + MSAL, Microsoft Graph, PostgreSQL 16 (Flyway), Apache Kafka (`3` ZooKeeper + `3` brokers, `RF=3`, `minISR=2`), RabbitMQ (`2` nodos, `3` colas classic durables con DLQ), Brevo SMTP / Mailpit, Docker Compose y Nginx.
 
-El Edge Proxy enruta la SPA, las APIs y las consolas en loopback. El BFF y los microservicios conservan la validación JWT y las reglas de autorización correspondientes. La aplicación se ejecuta localmente; la identidad y las integraciones externas habilitadas requieren Internet.
+En local, Nginx actúa como Edge Proxy (enruta SPA, `/api/**`, Swagger y consolas en loopback); el BFF y los microservicios protegidos (`Productions`, `Report`, `Audit`, `Kafka Admin` y `Rabbit Admin`) validan firma JWKS, `iss`, `aud`, `exp`, scope `access_as_user` y roles RBAC (`200 / 401 / 403`), mientras `Catalog` y `Notify` operan exclusivamente en la red privada interna.
 
-## Flujo de demostración
+---
+
+## Guion rápido de demostración
 
 `SOLICITADO → CONFIRMADO → EN_MONTAJE → EN_EJECUCION → CERRADO`
 
-1. Crear una producción y gestionar reservas de equipamiento y servicios.
-2. Confirmar el evento e iniciar el montaje. Consultar el Ticket de Cuadrilla desde el portal con el rol autorizado; no se adjunta al correo.
-3. Avanzar la ejecución y cerrar la producción. El cierre administrativo genera el Acta de Cierre PDF (con entrega al destinatario autorizado cuando el despacho esté habilitado) y no acredita devolución física del equipamiento; la compensación de reservas opera conforme a las reglas existentes de cancelación.
-4. Consultar las proyecciones de Report y Audit, el monitor Kafka y las colas RabbitMQ.
+1. **Identidad y seguridad (Portal + Swagger):** iniciar sesión con Microsoft Entra ID y verificar respuestas `200`, `401` (sin token) y `403` (rol insuficiente).
+2. **Persistencia (`Producciones` + PostgreSQL):** crear una producción nueva, contratar servicios y reservar equipamiento.
+3. **Comandos RabbitMQ y documentación:** confirmar e iniciar montaje (correo real vía Brevo y Ticket de Cuadrilla disponible en el portal; no se adjunta al correo), ejecutar y cerrar la producción para generar y recibir el **Acta de Cierre PDF** (el cierre administrativo genera el Acta y no libera físicamente el equipamiento; la compensación de reservas opera conforme a las reglas de cancelación).
+4. **Eventos Kafka, offsets y lag (`Reportes → Kafka Monitor` + Kafka UI + Auditoría):** comprobar clave = ID de producción, partición asignada, `4/4` grupos `STABLE` y consumo independiente de `report-group`, `audit-group` y `audit-timeline-group`.
+5. **Administración por API (Swagger):** operar recursos temporales en `Rabbit Admin` (`/api/rabbit-admin`, solo prefijo `demo.*`) y `Kafka Admin` (`/api/kafka-admin`, recursos reales protegidos y reset solo sobre `eft-demo-*` con `dry-run`).
 
 | Rol | Alcance principal |
 | :--- | :--- |
-| **Admin** | Gestión general, catálogo, reportes, auditoría y administración autorizada de brokers. |
-| **Productor** | Gestión operativa, catálogo y documentación autorizada. |
-| **Organizador** | Solicitudes y seguimiento de producciones propias, contacto y Acta de Cierre. |
-| **Auditor** | Consulta del tablero y trazabilidad de eventos. |
+| **Admin** | Gestión general, catálogo, reportes + Kafka Monitor, auditoría y APIs `Kafka Admin` / `Rabbit Admin`. |
+| **Productor** | Gestión operativa de producciones, catálogo y Ticket de Cuadrilla. |
+| **Organizador** | Solicitudes y seguimiento de producciones propias, contacto autorizado y Acta de Cierre. |
+| **Auditor** | Consulta del tablero y trazabilidad de eventos de auditoría. |
 
-Las notificaciones usan el contacto autorizado de la producción, no un correo global. El envío real mediante Brevo está restringido a los destinatarios autorizados. Las operaciones administrativas y los documentos respetan los permisos de cada usuario.
+---
 
 ## Vistas del portal
 
@@ -94,32 +113,47 @@ Las notificaciones usan el contacto autorizado de la producción, no un correo g
 | **Documentación operativa** | **Auditoría de eventos** |
 | <img src="public/branding/eventomax/demo/demo-real-3-crewticket.png" alt="Ticket de Cuadrilla" width="100%" /> | <img src="public/branding/eventomax/demo/demo-real-4-audit.png" alt="Auditoría de eventos" width="100%" /> |
 
-*Capturas de referencia del portal; no acreditan por sí solas la distribución OCI publicada.*
+---
 
-## Operación y cierre
+## Operación y limpieza al finalizar
 
-Verificar el estado esperado: 21 servicios persistentes saludables y 3 inicializadores con código de salida 0.
-
-```powershell
-docker compose --env-file "$HOME\Downloads\.env.demo" -p eventomax-eft -f oci://docker.io/nachovn114/eventomax-eft:1.0.0 ps -a
-```
-
-Comprobar [healthz](http://localhost:8888/healthz). Para pausar en un PC personal sin perder datos, usar `stop` en lugar de `ps -a` en el comando anterior.
-
-En un PC compartido, al finalizar y con autorización para eliminar los datos de esa instalación, retirar exclusivamente el proyecto de demo:
+- **Salud del borde:** comprobar [http://localhost:8888/healthz](http://localhost:8888/healthz) (`ok`).
+- **Pausar en PC personal sin perder datos:**
 
 ```powershell
-docker compose --env-file "$HOME\Downloads\.env.demo" -p eventomax-eft -f oci://docker.io/nachovn114/eventomax-eft:1.0.0 down -v
+cd "$HOME\Downloads\EventoMax-Portable"
+docker compose --env-file .env.demo stop
 ```
 
-`down -v` elimina los volúmenes del proyecto. No ejecutarlo sobre una instalación que deba conservar datos. Retirar el archivo privado descargado y sus copias, y cerrar la sesión de Microsoft en el navegador. No publicar secretos ni compartir `.env.demo` fuera de los canales autorizados.
+- **Limpieza obligatoria en PC institucional / compartido al terminar la defensa:**
 
-## Validación y documentación
+```powershell
+cd "$HOME\Downloads\EventoMax-Portable"
+docker compose --env-file .env.demo down -v
+cd "$HOME\Downloads"
+Remove-Item -Recurse -Force "$HOME\Downloads\EventoMax-Portable", "$HOME\Downloads\EventoMax-Portable.zip"
+```
 
-- **Frontend:** CI histórico con 378 pruebas Vitest aprobadas y build de producción ([evidencia de referencia](https://github.com/Nachovn12/frontend-eventomax/actions/runs/49474951903)).
-- **Pruebas backend (`758` pruebas Maven exitosas):** `ms-eventomax-notify` (`311/311`: `204` unitarias + `107` integración, incluidas `DlqAuditRabbitIT` y `EmailRetryRabbitIT` con registro real `[DLQ_AUDIT_RECORDED]` en las 3 DLQ; cuatro suites no ejecutadas), `ms-eventomax-bff` (`298/298`), `kafka-admin` (`61/61`) y `rabbit-admin` (`88/88` ejecutadas / `7` omitidas).
-- **Flujo funcional y seguridad:** ciclo completo hasta `CERRADO` con generación y recepción real del Acta PDF en Gmail vía Brevo (SHA-256 coincidente), pruebas en vivo HTTP `401` (`13/13` endpoints sin JWT y con JWT adulterado), reset `eft-demo-*` en Kafka y recursos temporales `demo.*` en RabbitMQ con protección de recursos operacionales.
-- **Distribución pública OCI (`1.0.0`):** `14` repositorios públicos en `docker.io/nachovn114` (`24` referencias fijadas por digest `@sha256` descargables anónimamente, `0` secretos ni bind mounts) e instalación independiente validada (`21/21` servicios saludables, `3/3` inicializadores en `0`, `0` OOM; con `.env.demo`: OIDC Entra ID `HTTP 200`, rechazo `401` sin JWT, token Microsoft Graph `HTTP 200` y Brevo STARTTLS `250` sin envío de correos).
-- **Pendiente de validar en sesión en vivo:** pruebas RBAC con cuentas reales Entra ID de los distintos roles, ensayos interactivos en Swagger UI con JWT y confirmación de login interactivo en el equipo de destino.
+Cerrar además la sesión de Microsoft Entra ID en el navegador. No publicar ni compartir `.env.demo` ni el `.zip` fuera de canales privados autorizados.
 
-[Docker Hub (`nachovn114`)](https://hub.docker.com/repositories/nachovn114) · [Infraestructura y configuración de despliegue](https://github.com/Nachovn12/infra-eventomax) · [Notify](https://github.com/Nachovn12/ms-eventomax-notify)
+---
+
+## Alternativa: despliegue OCI público sin respaldo privado (`1.0.0`)
+
+Para iniciar un entorno limpio con datos sintéticos sin utilizar `EventoMax-Portable.zip` (requiere únicamente `.env.demo` en `$HOME\Downloads\.env.demo` y Docker Compose con soporte `oci://`):
+
+```powershell
+docker compose --env-file "$HOME\Downloads\.env.demo" -p eventomax-eft -f oci://docker.io/nachovn114/eventomax-eft:1.0.0 up -d --wait --no-build
+```
+
+Verificación y retiro: sustituir `up -d --wait --no-build` por `ps -a` (`21` servicios + `3` inicializadores) o `down -v`.
+
+---
+
+## Validación técnica (`1.0.1`)
+
+- **Frontend (`eventomax-frontend:1.0.1`, PR #64):** `386/386` pruebas Vitest aprobadas, builds `portable` y `production` exitosos y telemetría real de Consumer Lag sin mocks (`Al día`, `Pendiente de consumo`, `Sin actividad`, `Sin offset comprometido`).
+- **Backend (`758` pruebas Maven exitosas):** `ms-eventomax-notify` (`311/311`, incluidas `DlqAuditRabbitIT` y `EmailRetryRabbitIT` con registro `[DLQ_AUDIT_RECORDED]`), `ms-eventomax-bff` (`298/298`), `kafka-admin` (`61/61`) y `rabbit-admin` (`88/88` ejecutadas / `7` opt-in).
+- **Verificación integral en vivo (`eventomax-eft-portable`):** `21/21` servicios `healthy`, `4/4` inicializadores `Exited (0)`, `17` imágenes públicas con tag fijo y digest `@sha256` (`0` `:latest`), ciclo completo hasta `CERRADO` con Acta PDF real enviada por Brevo (SHA-256 verificado) y `4/4` Consumer Groups `STABLE` (`report-group`, `audit-group` y `audit-timeline-group` al día con `lag = 0`).
+
+[Docker Hub (`nachovn114`)](https://hub.docker.com/repositories/nachovn114) · [Infraestructura y despliegue](https://github.com/Nachovn12/infra-eventomax) · [Notify](https://github.com/Nachovn12/ms-eventomax-notify)
